@@ -13,7 +13,7 @@ jobs:
       - name: Instalar dependencias del sistema y Buildozer
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pip python3-setuptools git zip unzip curl openjdk-17-jdk autoconf automake libtool libtool-bin pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
+          sudo apt-get install -y python3-pip python3-setuptools git zip unzip curl openjdk-17-jdk autoconf automake libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
           pip3 install --break-system-packages --upgrade pip wheel setuptools cython==0.29.37
           pip3 install --break-system-packages git+https://github.com/kivy/buildozer.git
 
@@ -42,10 +42,10 @@ jobs:
           ANDROID_HOME: "/home/runner/.buildozer/android/platform/android-sdk"
           ANDROIDSDK: "/home/runner/.buildozer/android/platform/android-sdk"
           ACLOCAL_PATH: "/usr/share/aclocal"
-          ACLOCAL: "aclocal -I /usr/share/aclocal"
-          LIBTOOLIZE: "libtoolize --copy --force"
+          AUTORECONF: "autoreconf -ivf -I /usr/share/aclocal"
         run: |
           export PATH="/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH"
+          sudo cp -n /usr/share/aclocal/lt*.m4 /usr/share/aclocal/libtool.m4 /usr/local/share/aclocal/ 2>/dev/null || true
           buildozer -v android debug
 
       - name: Subir APK como archivo descargable
