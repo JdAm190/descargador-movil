@@ -18,16 +18,38 @@ jobs:
       - name: Instalar dependencias del sistema y Buildozer
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+          sudo apt-get install -y git zip unzip curl openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
           pip install --upgrade "pip<24.1" "wheel<0.44" "setuptools<70" "cython==0.29.37" buildozer
+
+      - name: Preparar Android SDK y Build-Tools 33.0.2
+        env:
+          JAVA_HOME: "/usr/lib/jvm/java-17-openjdk-amd64"
+        run: |
+          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_DIR"
+          cd "$SDK_DIR"
+          curl -sSL -o cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -q -o cmdline-tools.zip
+          rm -rf cmdline-tools-tmp
+          mkdir -p cmdline-tools-tmp/latest
+          mv cmdline-tools/bin cmdline-tools/lib cmdline-tools/NOTICE.txt cmdline-tools/source.properties cmdline-tools-tmp/latest/ 2>/dev/null || true
+          rm -rf cmdline-tools
+          mv cmdline-tools-tmp cmdline-tools
+          (yes || true) | ./cmdline-tools/latest/bin/sdkmanager --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+          (yes || true) | ./cmdline-tools/latest/bin/sdkmanager --sdk_root="$SDK_DIR" --licenses
+          mkdir -p "$SDK_DIR/tools/bin"
+          ln -sf "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"
+          chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
       - name: Compilar APK debug
         env:
           JAVA_HOME: "/usr/lib/jvm/java-17-openjdk-amd64"
           ANDROID_HOME: "/home/runner/.buildozer/android/platform/android-sdk"
+          ANDROIDSDK: "/home/runner/.buildozer/android/platform/android-sdk"
+          ANDROID_SDK_ROOT: "/home/runner/.buildozer/android/platform/android-sdk"
           PIP_NO_BUILD_ISOLATION: "1"
         run: |
-          yes | buildozer -v android debug
+          (yes || true) | buildozer -v android debug
 
       - name: Subir APK como archivo descargable
         if: success()
