@@ -13,13 +13,16 @@ jobs:
       - name: Instalar dependencias de Buildozer
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pip git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev
-          pip3 install --break-system-packages buildozer cython
+          sudo apt-get install -y python3-pip python3-setuptools git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
+          pip3 install --break-system-packages --upgrade pip wheel setuptools cython buildozer
 
       - name: Compilar APK debug
-        run: buildozer android debug
+        env:
+          BUILDOZER_WARN_ON_ROOT: "1"
+        run: buildozer -v android debug
 
       - name: Subir APK como archivo descargable
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Descargador-Movil-APK
