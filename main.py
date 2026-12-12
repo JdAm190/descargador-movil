@@ -18,8 +18,11 @@ def limpiar_ansi(texto):
 
 def carpeta_descargas():
     if platform == "android":
-        from android.storage import primary_external_storage_path
-        ruta = os.path.join(primary_external_storage_path(), "Download", "DescargadorApp")
+        try:
+            from android.storage import primary_external_storage_path
+            ruta = os.path.join(primary_external_storage_path(), "Download", "DescargadorApp")
+        except Exception:
+            ruta = "/storage/emulated/0/Download/DescargadorApp"
     else:
         ruta = os.path.join(os.path.expanduser("~"), "Downloads", "DescargadorApp")
     os.makedirs(ruta, exist_ok=True)
@@ -109,7 +112,6 @@ class DescargadorUI(BoxLayout):
                 "no_warnings": True,
                 "noplaylist": True,
                 "nocheckcertificate": True,
-                "extractor_args": {"youtube": {"player_client": ["tv_embedded", "android", "mweb"]}},
             }
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=False)
@@ -138,7 +140,6 @@ class DescargadorUI(BoxLayout):
                 "noplaylist": True,
                 "nocheckcertificate": True,
                 "outtmpl": os.path.join(out_dir, "%(title)s.%(ext)s"),
-                "extractor_args": {"youtube": {"player_client": ["tv_embedded", "android", "mweb"]}},
             }
             if tipo == "audio":
                 opts["format"] = "bestaudio/best"
@@ -159,12 +160,15 @@ class DescargadorUI(BoxLayout):
 class DescargadorAPKApp(App):
     def build(self):
         if platform == "android":
-            from android.permissions import Permission, request_permissions
-            request_permissions([
-                Permission.INTERNET,
-                Permission.READ_EXTERNAL_STORAGE,
-                Permission.WRITE_EXTERNAL_STORAGE,
-            ])
+            try:
+                from android.permissions import Permission, request_permissions
+                request_permissions([
+                    Permission.INTERNET,
+                    Permission.READ_EXTERNAL_STORAGE,
+                    Permission.WRITE_EXTERNAL_STORAGE,
+                ])
+            except Exception:
+                pass
         return DescargadorUI()
 
 
