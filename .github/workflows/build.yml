@@ -19,8 +19,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y git zip unzip curl openjdk-17-jdk autoconf automake libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
-          python -m pip install --upgrade pip wheel setuptools "cython>=3.0.10"
-          python -m pip install git+https://github.com/kivy/buildozer.git
+          python -m pip install --upgrade "pip<24.1" "wheel<0.44" "setuptools<70" "cython==0.29.37"
+          python -m pip install --no-build-isolation git+https://github.com/kivy/buildozer.git
 
       - name: Preparar Android SDK y Build-Tools 33.0.2
         run: |
@@ -47,9 +47,15 @@ jobs:
           ANDROID_HOME: "/home/runner/.buildozer/android/platform/android-sdk"
           ANDROIDSDK: "/home/runner/.buildozer/android/platform/android-sdk"
           ACLOCAL_PATH: "/usr/share/aclocal"
+          PIP_NO_BUILD_ISOLATION: "1"
         run: |
-          export PATH="/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH"
+          PY311_BIN="$(dirname "$(which python)")"
+          export PATH="$PY311_BIN:/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH"
+          sudo ln -sf "$PY311_BIN/python3" /usr/local/bin/python3
+          sudo ln -sf "$PY311_BIN/python" /usr/local/bin/python
           sudo cp -n /usr/share/aclocal/lt*.m4 /usr/share/aclocal/libtool.m4 /usr/local/share/aclocal/ 2>/dev/null || true
+          python3 --version
+          cython --version
           buildozer -v android debug
 
       - name: Subir APK como archivo descargable
