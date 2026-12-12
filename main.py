@@ -1,176 +1,114 @@
 import os
-import re
 import threading
-from kivy.app import App
-from kivy.clock import Clock
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
-from kivy.uix.label import Label
-from kivy.uix.spinner import Spinner
-from kivy.uix.textinput import TextInput
-from kivy.utils import platform
-import yt_dlp
+import urllib.request
+import flet as ft
 
 
-def limpiar_ansi(texto):
-    return re.sub(r"\x1b\[[0-9;]*m", "", str(texto))
+def main(page: ft.Page):
+    page.title = "Descargador Movil v2.0"
+    page.theme_mode = ft.ThemeMode.DARK
+    page.padding = 20
+    page.scroll = ft.ScrollMode.AUTO
 
+    url_input = ft.TextField(
+        label="Enlace directo (URL)",
+        hint_text="https://ejemplo.com/archivo.mp4 o .zip",
+        expand=True,
+    )
+    nombre_input = ft.TextField(
+        label="Nombre de archivo (opcional)",
+        hint_text="Ej: video_descargado.mp4",
+    )
+    estado_texto = ft.Text("Listo para descargar.", color=ft.Colors.GREY_400)
+    progreso = ft.ProgressBar(value=0, visible=False)
+    btn_descargar = ft.ElevatedButton(text="Descargar archivo", icon=ft.Icons.DOWNLOAD)
 
-def carpeta_descargas():
-    if platform == "android":
+    def obtener_carpeta_descargas() -> str:
+        candidatas = [
+            "/storage/emulated/0/Download",
+            os.path.join(os.path.expanduser("~"), "Downloads"),
+            os.getcwd(),
+        ]
+        for ruta in candidatas:
+            if os.path.isdir(ruta) and os.access(ruta, os.W_OK):
+                return ruta
+        return os.getcwd()
+
+    def actualizar_estado(mensaje: str, valor_barra: float | None = None, mostrar_barra: bool = False):
+        estado_texto.value = mensaje
+        progreso.visible = mostrar_barra
+        if valor_barra is not None:
+            progreso.value = max(0.0, min(1.0, valor_barra))
+        page.update()
+
+    def descargar_en_hilo(url: str, nombre_manual: str):
         try:
-            from android.storage import primary_external_storage_path
-            ruta = os.path.join(primary_external_storage_path(), "Download", "DescargadorApp")
-        except Exception:
-            ruta = "/storage/emulated/0/Download/DescargadorApp"
-    else:
-        ruta = os.path.join(os.path.expanduser("~"), "Downloads", "DescargadorApp")
-    os.makedirs(ruta, exist_ok=True)
-    return ruta
+            actualizar_estado("Conectando con el servidor...", 0.0, True)
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (Android 13; Mobile)"},
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                total = resp.getheader("Content-Length")
+                total_bytes = int(total) if total and total.isdigit() else 0
 
+                nombre_limpio = nombre_manual.strip()
+                if not nombre_limpio:
+                    ruta_url = resp.geturl().split("?")[0]
+                    nombre_limpio = os.path.basename(ruta_url) or "archivo_descargado.bin"
 
-class DescargadorUI(BoxLayout):
-    def __init__(self, **kwargs):
-        super().__init__(orientation="vertical", padding=16, spacing=10, **kwargs)
+                carpeta_destino = obtener_carpeta_descargas()
+                ruta_final = os.path.join(carpeta_destino, nombre_limpio)
 
-        self.add_widget(Label(
-            text="Descargador Movil v2.0",
-            font_size="22sp",
-            size_hint_y=None,
-            height=44,
-        ))
+                descargados = 0
+                tamano_bloque = 65536
+                with open(ruta_final, "wb") as salida:
+                    while True:
+                        bloque = resp.read(tamano_bloque)
+                        if not bloque:
+                            break
+                        salida.write(bloque)
+                        descargados += len(bloque)
+                        if total_bytes > 0:
+                            actualizar_estado(
+                                f"Descargando... {int((descargados / total_bytes) * 100)}%",
+                                descargados / total_bytes,
+                                True,
+                            )
+                        else:
+                            mb = descargados / (1024 * 1024)
+                            actualizar_estado(f"Descargando... {mb:.1f} MB", None, True)
 
-        self.url_input = TextInput(
-            hint_text="Pega aqui el enlace del video...",
-            multiline=False,
-            size_hint_y=None,
-            height=48,
-        )
-        self.add_widget(self.url_input)
+            actualizar_estado(f"Completado en: {ruta_final}", 1.0, False)
+        except Exception as exc:
+            actualizar_estado(f"Error al descargar: {exc}", 0.0, False)
+        finally:
+            btn_descargar.disabled = False
+            page.update()
 
-        btn_analizar = Button(
-            text="Buscar video",
-            size_hint_y=None,
-            height=48,
-        )
-        btn_analizar.bind(on_press=self.iniciar_analisis)
-        self.add_widget(btn_analizar)
-
-        self.lbl_titulo = Label(
-            text="Sin analizar",
-            size_hint_y=None,
-            height=44,
-        )
-        self.add_widget(self.lbl_titulo)
-
-        self.spinner_tipo = Spinner(
-            text="video",
-            values=("video", "audio"),
-            size_hint_y=None,
-            height=46,
-        )
-        self.add_widget(self.spinner_tipo)
-
-        self.spinner_calidad = Spinner(
-            text="max",
-            values=("max", "1080", "720", "480", "360"),
-            size_hint_y=None,
-            height=46,
-        )
-        self.add_widget(self.spinner_calidad)
-
-        self.btn_descargar = Button(
-            text="Descargar archivo",
-            size_hint_y=None,
-            height=52,
-        )
-        self.btn_descargar.bind(on_press=self.iniciar_descarga)
-        self.add_widget(self.btn_descargar)
-
-        self.lbl_estado = Label(
-            text="Listo.",
-            size_hint_y=None,
-            height=60,
-        )
-        self.add_widget(self.lbl_estado)
-
-    def set_estado(self, msg):
-        Clock.schedule_once(lambda dt: setattr(self.lbl_estado, "text", msg))
-
-    def iniciar_analisis(self, instance):
-        url = self.url_input.text.strip()
-        if not url:
-            self.set_estado("Pega un enlace primero.")
+    def iniciar_descarga(e):
+        url = (url_input.value or "").strip()
+        if not url.startswith(("http://", "https://")):
+            actualizar_estado("Ingresa una URL valida que comience con http:// o https://", 0.0, False)
             return
-        self.set_estado("Analizando enlace...")
-        threading.Thread(target=self._analizar_worker, args=(url,), daemon=True).start()
+        btn_descargar.disabled = True
+        threading.Thread(
+            target=descargar_en_hilo,
+            args=(url, nombre_input.value or ""),
+            daemon=True,
+        ).start()
 
-    def _analizar_worker(self, url):
-        try:
-            opts = {
-                "quiet": True,
-                "no_warnings": True,
-                "noplaylist": True,
-                "nocheckcertificate": True,
-            }
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-            titulo = info.get("title", "Video")
-            Clock.schedule_once(lambda dt: setattr(self.lbl_titulo, "text", titulo))
-            self.set_estado("Listo para descargar.")
-        except Exception as e:
-            self.set_estado("Error: " + limpiar_ansi(e))
+    btn_descargar.on_click = iniciar_descarga
 
-    def iniciar_descarga(self, instance):
-        url = self.url_input.text.strip()
-        if not url:
-            self.set_estado("Pega un enlace primero.")
-            return
-        tipo = self.spinner_tipo.text
-        calidad = self.spinner_calidad.text
-        self.set_estado("Descargando en el celular...")
-        threading.Thread(target=self._descargar_worker, args=(url, tipo, calidad), daemon=True).start()
-
-    def _descargar_worker(self, url, tipo, calidad):
-        try:
-            out_dir = carpeta_descargas()
-            opts = {
-                "quiet": True,
-                "no_warnings": True,
-                "noplaylist": True,
-                "nocheckcertificate": True,
-                "outtmpl": os.path.join(out_dir, "%(title)s.%(ext)s"),
-            }
-            if tipo == "audio":
-                opts["format"] = "bestaudio/best"
-            else:
-                if calidad == "max":
-                    opts["format"] = "best[ext=mp4]/best"
-                else:
-                    opts["format"] = f"best[ext=mp4][height<={calidad}]/best[height<={calidad}]/best"
-
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                ydl.extract_info(url, download=True)
-
-            self.set_estado("Guardado en Descargas/DescargadorApp.")
-        except Exception as e:
-            self.set_estado("Error: " + limpiar_ansi(e))
+    page.add(
+        ft.Text("Descargador Movil", size=24, weight=ft.FontWeight.BOLD),
+        ft.Text("Pega un enlace directo para guardar el archivo en tu dispositivo.", size=13, color=ft.Colors.GREY_400),
+        url_input,
+        nombre_input,
+        btn_descargar,
+        progreso,
+        estado_texto,
+    )
 
 
-class DescargadorAPKApp(App):
-    def build(self):
-        if platform == "android":
-            try:
-                from android.permissions import Permission, request_permissions
-                request_permissions([
-                    Permission.INTERNET,
-                    Permission.READ_EXTERNAL_STORAGE,
-                    Permission.WRITE_EXTERNAL_STORAGE,
-                ])
-            except Exception:
-                pass
-        return DescargadorUI()
-
-
-if __name__ == "__main__":
-    DescargadorAPKApp().run()
+ft.app(target=main)
