@@ -14,7 +14,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y python3-pip python3-setuptools git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
-          pip3 install --break-system-packages --upgrade pip wheel setuptools cython==0.29.37 buildozer==1.5.0
+          pip3 install --break-system-packages --upgrade pip wheel setuptools cython==0.29.37
+          pip3 install --break-system-packages git+https://github.com/kivy/buildozer.git
 
       - name: Preparar Android SDK y Build-Tools 33.0.2
         run: |
