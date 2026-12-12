@@ -10,16 +10,29 @@ jobs:
       - name: Descargar codigo
         uses: actions/checkout@v4
 
-      - name: Instalar dependencias de Buildozer
+      - name: Instalar dependencias del sistema y Buildozer
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pip python3-setuptools git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev expect
-          pip3 install --break-system-packages --upgrade pip wheel setuptools cython buildozer
+          sudo apt-get install -y python3-pip python3-setuptools git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
+          pip3 install --break-system-packages --upgrade pip wheel setuptools cython==0.29.37 buildozer==1.5.0
+
+      - name: Preparar Android SDK y Build-Tools 33.0.2
+        run: |
+          mkdir -p "$HOME/.buildozer/android/platform/android-sdk"
+          cd "$HOME/.buildozer/android/platform/android-sdk"
+          curl -sSL -o cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -q cmdline-tools.zip
+          mkdir -p cmdline-tools/latest
+          mv cmdline-tools/bin cmdline-tools/lib cmdline-tools/NOTICE.txt cmdline-tools/source.properties cmdline-tools/latest/ 2>/dev/null || true
+          yes | ./cmdline-tools/latest/bin/sdkmanager --sdk_root="$HOME/.buildozer/android/platform/android-sdk" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+          yes | ./cmdline-tools/latest/bin/sdkmanager --sdk_root="$HOME/.buildozer/android/platform/android-sdk" --licenses
 
       - name: Compilar APK debug
         env:
           BUILDOZER_WARN_ON_ROOT: "1"
-        run: yes | buildozer -v android debug
+          ANDROID_HOME: "/home/runner/.buildozer/android/platform/android-sdk"
+          ANDROIDSDK: "/home/runner/.buildozer/android/platform/android-sdk"
+        run: buildozer -v android debug
 
       - name: Subir APK como archivo descargable
         if: success()
