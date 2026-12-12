@@ -14,17 +14,22 @@ jobs:
       - name: Descargar codigo
         uses: actions/checkout@v4
 
-      - name: Actualizar Buildozer y preparar Build-Tools 33.0.2
+      - name: Enlazar Android SDK y sdkmanager del contenedor
         run: |
-          pip3 install --upgrade buildozer
-          mkdir -p /github/home/.buildozer/android/platform/android-sdk
-          if [ -d /root/.buildozer/android/platform/android-sdk ]; then
-            cp -rn /root/.buildozer/android/platform/android-sdk/* /github/home/.buildozer/android/platform/android-sdk/ || true
+          mkdir -p /github/home/.buildozer/android/platform
+          SDK_SRC=$(find /home/user /root /opt -maxdepth 5 -type d -name "android-sdk" 2>/dev/null | head -n 1)
+          if [ -n "$SDK_SRC" ]; then
+            rm -rf /github/home/.buildozer/android/platform/android-sdk
+            ln -s "$SDK_SRC" /github/home/.buildozer/android/platform/android-sdk
           fi
-          SDKMANAGER=$(find /github/home/.buildozer /root/.buildozer /opt -name "sdkmanager" 2>/dev/null | head -n 1)
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root=/github/home/.buildozer/android/platform/android-sdk "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+          SDK_DIR="/github/home/.buildozer/android/platform/android-sdk"
+          SDKMGR=$(find "$SDK_DIR" -name "sdkmanager" 2>/dev/null | head -n 1)
+          if [ -n "$SDKMGR" ]; then
+            mkdir -p "$SDK_DIR/tools/bin"
+            ln -sf "$SDKMGR" "$SDK_DIR/tools/bin/sdkmanager"
+            chmod +x "$SDK_DIR/tools/bin/sdkmanager"
           fi
+          ls -la "$SDK_DIR/tools/bin/sdkmanager"
 
       - name: Compilar APK debug
         env:
