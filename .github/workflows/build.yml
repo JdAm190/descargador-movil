@@ -5,21 +5,33 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-22.04
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
 
-      - name: Compilar APK con Buildozer Action
-        id: buildozer
-        uses: ArtemSBulgakov/buildozer-action@v1
+      - name: Configurar Python 3.10
+        uses: actions/setup-python@v5
         with:
-          command: buildozer android debug
-          buildozer_version: stable
+          python-version: "3.10"
+
+      - name: Instalar dependencias del sistema y Buildozer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+          pip install --upgrade "pip<24.1" "wheel<0.44" "setuptools<70" "cython==0.29.37" buildozer
+
+      - name: Compilar APK debug
+        env:
+          JAVA_HOME: "/usr/lib/jvm/java-17-openjdk-amd64"
+          ANDROID_HOME: "/home/runner/.buildozer/android/platform/android-sdk"
+          PIP_NO_BUILD_ISOLATION: "1"
+        run: |
+          yes | buildozer -v android debug
 
       - name: Subir APK como archivo descargable
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Descargador-Movil-APK
-          path: ${{ steps.buildozer.outputs.filename }}
+          path: bin/*.apk
