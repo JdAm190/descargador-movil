@@ -15,8 +15,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Compilar APK debug
+        env:
+          BUILDOZER_WARN_ON_ROOT: "1"
         run: |
-          buildozer -v android debug
+          yes | buildozer -v android debug
 
       - name: Subir APK como archivo descargable
         if: success()
