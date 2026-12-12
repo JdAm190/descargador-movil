@@ -9,7 +9,7 @@ source.include_exts = py,png,jpg,kv,atlas
 
 version = 2.0.0
 
-requirements = python3,kivy==2.2.1,pyjnius,yt-dlp,certifi,urllib3,idna,charset-normalizer,requests
+requirements = python3,kivy==2.2.1,certifi,urllib3,idna,charset-normalizer,requests
 
 orientation = portrait
 fullscreen = 0
@@ -22,8 +22,6 @@ android.ndk = 25b
 android.build_tools_version = 33.0.2
 android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
 android.accept_sdk_license = True
-
-p4a.branch = develop
 
 [buildozer]
 
