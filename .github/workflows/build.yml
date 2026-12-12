@@ -22,7 +22,7 @@ jobs:
 
       - name: Compilar APK Android
         run: |
-          flet build apk --project "Descargador Movil" --org org.ejemplo.descargadormovil
+          flet build apk --yes --project "Descargador Movil" --org org.ejemplo.descargadormovil
 
       - name: Subir APK como archivo descargable
         if: success()
