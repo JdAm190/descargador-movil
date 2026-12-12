@@ -9,7 +9,7 @@ source.include_exts = py,png,jpg,kv,atlas
 
 version = 2.0.0
 
-requirements = python3,kivy,yt-dlp,certifi,urllib3,idna,charset-normalizer,requests
+requirements = python3,kivy==2.2.1,yt-dlp,certifi,urllib3,idna,charset-normalizer,requests
 
 orientation = portrait
 fullscreen = 0
