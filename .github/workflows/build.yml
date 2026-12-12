@@ -6,55 +6,16 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    container:
+      image: kivy/buildozer:latest
+      options: --user root
+
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
 
-      - name: Configurar Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Instalar dependencias del sistema y Buildozer
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip curl openjdk-17-jdk autoconf automake libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
-          python -m pip install --upgrade pip wheel "setuptools<75" "cython==0.29.37"
-          python -m pip install git+https://github.com/kivy/buildozer.git
-
-      - name: Preparar Android SDK y Build-Tools 33.0.2
-        run: |
-          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR"
-          cd "$SDK_DIR"
-          curl -sSL -o cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
-          unzip -q -o cmdline-tools.zip
-          rm -rf cmdline-tools-tmp
-          mkdir -p cmdline-tools-tmp/latest
-          mv cmdline-tools/bin cmdline-tools/lib cmdline-tools/NOTICE.txt cmdline-tools/source.properties cmdline-tools-tmp/latest/ 2>/dev/null || true
-          rm -rf cmdline-tools
-          mv cmdline-tools-tmp cmdline-tools
-          yes | ./cmdline-tools/latest/bin/sdkmanager --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-          yes | ./cmdline-tools/latest/bin/sdkmanager --sdk_root="$SDK_DIR" --licenses
-          mkdir -p "$SDK_DIR/tools/bin"
-          ln -sf "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"
-          chmod +x "$SDK_DIR/tools/bin/sdkmanager"
-
       - name: Compilar APK debug
-        env:
-          BUILDOZER_WARN_ON_ROOT: "1"
-          JAVA_HOME: "/usr/lib/jvm/java-17-openjdk-amd64"
-          ANDROID_HOME: "/home/runner/.buildozer/android/platform/android-sdk"
-          ANDROIDSDK: "/home/runner/.buildozer/android/platform/android-sdk"
-          ACLOCAL_PATH: "/usr/share/aclocal"
-          PIP_NO_BUILD_ISOLATION: "0"
         run: |
-          PY311_BIN="$(dirname "$(which python)")"
-          export PATH="$PY311_BIN:/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH"
-          sudo ln -sf "$PY311_BIN/python3" /usr/local/bin/python3
-          sudo ln -sf "$PY311_BIN/python" /usr/local/bin/python
-          sudo cp -n /usr/share/aclocal/lt*.m4 /usr/share/aclocal/libtool.m4 /usr/local/share/aclocal/ 2>/dev/null || true
-          python3 --version
           buildozer -v android debug
 
       - name: Subir APK como archivo descargable
