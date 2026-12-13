@@ -22,7 +22,9 @@ jobs:
           gradle-version: "8.7"
 
       - name: Compilar APK Debug
-        run: gradle assembleDebug --no-daemon
+        env:
+          GRADLE_OPTS: "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Subir APK como archivo descargable
         uses: actions/upload-artifact@v4
