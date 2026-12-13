@@ -10,27 +10,20 @@ jobs:
       - name: Descargar codigo
         uses: actions/checkout@v4
 
-      - name: Configurar Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: "17"
-
-      - name: Configurar Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: "stable"
+      - name: Instalar dependencias de sistema para Flutter doctor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev mesa-utils
 
       - name: Configurar Python y Flet
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Instalar Flet y aceptar licencias Android
+      - name: Instalar Flet
         run: |
           python -m pip install --upgrade pip
           pip install flet
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Compilar APK Android
         run: |
