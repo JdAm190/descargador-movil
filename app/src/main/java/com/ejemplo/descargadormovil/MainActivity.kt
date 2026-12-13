@@ -41,32 +41,119 @@ class MainActivity : AppCompatActivity() {
         "Video MP4 - Hasta 480p"
     )
 
-    private fun aplicarOpcionesAntiBloqueo(request: YoutubeDLRequest, url: String) {
-        request.addOption("--no-mtime")
-        request.addOption("--no-playlist")
-        request.addOption("--no-check-certificates")
-        request.addOption("--force-ipv4")
-        request.addOption("--retries", "5")
-        request.addOption("--fragment-retries", "5")
+    private fun esEnlaceYouTube(url: String): Boolean {
         val lower = url.lowercase()
-        if (lower.contains("youtube.com") || lower.contains("youtu.be")) {
-            request.addOption("--extractor-args", "youtube:player_client=android_vr,android,web")
+        return lower.contains("youtube.com") || lower.contains("youtu.be")
+    }
+
+    private fun construirRequest(
+        url: String,
+        seleccion: String,
+        salidaPlantilla: String,
+        playerClientArg: String?,
+        usarFallbackProgresivo: Boolean
+    ): YoutubeDLRequest {
+        return YoutubeDLRequest(url).apply {
+            addOption("--no-mtime")
+            addOption("--no-playlist")
+            addOption("--force-ipv4")
+            addOption("--retries", "5")
+            addOption("--fragment-retries", "5")
+            addOption("-o", salidaPlantilla)
+
+            if (esEnlaceYouTube(url) && !playerClientArg.isNullOrBlank()) {
+                addOption("--extractor-args", "youtube:player_client=$playerClientArg")
+            }
+
+            when (seleccion) {
+                "Audio MP3 - 320 kbps" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "bestaudio/18/best"
+                    } else {
+                        "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best"
+                    }
+                    addOption("-f", formato)
+                    addOption("-x")
+                    addOption("--audio-format", "mp3")
+                    addOption("--audio-quality", "320K")
+                }
+                "Audio FLAC - Sin perdida" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "bestaudio/18/best"
+                    } else {
+                        "bestaudio/best"
+                    }
+                    addOption("-f", formato)
+                    addOption("-x")
+                    addOption("--audio-format", "flac")
+                }
+                "Audio WAV - Sin compresion" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "bestaudio/18/best"
+                    } else {
+                        "bestaudio/best"
+                    }
+                    addOption("-f", formato)
+                    addOption("-x")
+                    addOption("--audio-format", "wav")
+                }
+                "Video MP4 - Mejor calidad" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "18/best[ext=mp4]/best"
+                    } else {
+                        "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
+                    }
+                    addOption("-f", formato)
+                    addOption("--merge-output-format", "mp4")
+                }
+                "Video MP4 - Hasta 1080p" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "best[height<=1080][ext=mp4]/18/best[height<=1080]"
+                    } else {
+                        "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]"
+                    }
+                    addOption("-f", formato)
+                    addOption("--merge-output-format", "mp4")
+                }
+                "Video MP4 - Hasta 720p" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "best[height<=720][ext=mp4]/18/best[height<=720]"
+                    } else {
+                        "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]"
+                    }
+                    addOption("-f", formato)
+                    addOption("--merge-output-format", "mp4")
+                }
+                "Video MP4 - Hasta 480p" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "best[height<=480][ext=mp4]/18/best[height<=480]"
+                    } else {
+                        "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]"
+                    }
+                    addOption("-f", formato)
+                    addOption("--merge-output-format", "mp4")
+                }
+            }
         }
     }
 
-    private suspend fun actualizarYtDlpSilencioso(): String = withContext(Dispatchers.IO) {
-        try {
-            val status = YoutubeDL.getInstance()
-                .updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._NIGHTLY)
-            "Motor listo (yt-dlp actualizado: ${status?.name ?: "OK"})."
-        } catch (_: Exception) {
+    private suspend fun actualizarYtDlp(forzado: Boolean): String = withContext(Dispatchers.IO) {
+        val canales = listOf(
+            YoutubeDL.UpdateChannel._NIGHTLY to "Nightly",
+            YoutubeDL.UpdateChannel._STABLE to "Stable"
+        )
+        for ((canal, nombreCanal) in canales) {
             try {
-                val statusStable = YoutubeDL.getInstance()
-                    .updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._STABLE)
-                "Motor listo (yt-dlp stable: ${statusStable?.name ?: "OK"})."
+                val status = YoutubeDL.getInstance().updateYoutubeDL(applicationContext, canal)
+                return@withContext "Motor listo ($nombreCanal: ${status?.name ?: "OK"})."
             } catch (_: Exception) {
-                "Motor listo (modo local con anti-bloqueo activo)."
+                // Intenta el siguiente canal disponible
             }
+        }
+        if (forzado) {
+            "No se pudo descargar actualizacion ahora (revisa conexion o reintenta)."
+        } else {
+            "Motor listo (actualizacion en espera; modo multi-cliente activo)."
         }
     }
 
@@ -189,7 +276,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnActualizarMotor = Button(this).apply {
-            text = "Forzar actualizacion yt-dlp (Nightly)"
+            text = "Forzar actualizacion yt-dlp"
             setBackgroundColor(Color.parseColor("#263238"))
             setTextColor(Color.parseColor("#CFD8DC"))
             val params = LinearLayout.LayoutParams(
@@ -211,7 +298,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val estado = TextView(this).apply {
-            text = "Iniciando motor y buscando actualizacion automatica..."
+            text = "Iniciando motor y actualizacion automatica..."
             textSize = 14f
             setTextColor(Color.parseColor("#FFB74D"))
             setPadding(0, 20, 0, 0)
@@ -226,7 +313,7 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             setOcupado(true, false)
-            val inicioOk = withContext(Dispatchers.IO) {
+            val inicio = withContext(Dispatchers.IO) {
                 try {
                     YoutubeDL.getInstance().init(applicationContext)
                     FFmpeg.getInstance().init(applicationContext)
@@ -236,18 +323,18 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            if (inicioOk.first) {
+            if (inicio.first) {
                 motorListo = true
                 estado.setTextColor(Color.parseColor("#64B5F6"))
-                estado.text = "Actualizando yt-dlp automaticamente..."
-                val msgActualizacion = actualizarYtDlpSilencioso()
+                estado.text = "Buscando actualizacion automatica de yt-dlp..."
+                val msgUpdate = actualizarYtDlp(forzado = false)
                 estado.setTextColor(Color.parseColor("#81C784"))
-                estado.text = msgActualizacion
+                estado.text = msgUpdate
                 setOcupado(false, false)
             } else {
                 motorListo = false
                 estado.setTextColor(Color.parseColor("#E57373"))
-                estado.text = inicioOk.second
+                estado.text = inicio.second
                 setOcupado(true, false)
             }
         }
@@ -285,41 +372,65 @@ class MainActivity : AppCompatActivity() {
                 estado.text = "Analizando enlace y calidades disponibles..."
                 infoMedia.visibility = View.GONE
 
-                val infoTexto = withContext(Dispatchers.IO) {
-                    try {
-                        val req = YoutubeDLRequest(url).apply {
-                            aplicarOpcionesAntiBloqueo(this, url)
+                val clientesAnalisis = if (esEnlaceYouTube(url)) {
+                    listOf("tv_embedded,web_safari,android", "default", null)
+                } else {
+                    listOf(null)
+                }
+
+                var ultimoError = "No se pudo leer la informacion del enlace."
+                var fichaTexto: String? = null
+
+                for (cliente in clientesAnalisis) {
+                    val res = withContext(Dispatchers.IO) {
+                        try {
+                            val req = YoutubeDLRequest(url).apply {
+                                addOption("--no-playlist")
+                                addOption("--force-ipv4")
+                                if (cliente != null) {
+                                    addOption("--extractor-args", "youtube:player_client=$cliente")
+                                }
+                            }
+                            val info = YoutubeDL.getInstance().getInfo(req)
+                            val duracionSeg = info.duration
+                            val duracionFmt = if (duracionSeg > 0) {
+                                "${duracionSeg / 60}:${String.format("%02d", duracionSeg % 60)}"
+                            } else {
+                                "N/D"
+                            }
+                            val alturas = info.formats
+                                ?.map { it.height }
+                                ?.filter { it > 0 }
+                                ?.distinct()
+                                ?.sorted()
+                                ?.takeLast(5)
+                                ?.joinToString(", ") { "${it}p" }
+                                .orEmpty()
+                            val calidadesTexto = alturas.ifEmpty { "Auto / Audio" }
+                            Result.success(
+                                "Titulo: ${info.title ?: "Sin titulo"}\nFuente: ${info.extractor ?: "Web"}\nDuracion: $duracionFmt\nCalidades detectadas: $calidadesTexto"
+                            )
+                        } catch (e: Exception) {
+                            Result.failure<String>(e)
                         }
-                        val info = YoutubeDL.getInstance().getInfo(req)
-                        val duracionSeg = info.duration
-                        val duracionFmt = if (duracionSeg > 0) {
-                            "${duracionSeg / 60}:${String.format("%02d", duracionSeg % 60)}"
-                        } else {
-                            "N/D"
-                        }
-                        val alturas = info.formats
-                            ?.map { it.height }
-                            ?.filter { it > 0 }
-                            ?.distinct()
-                            ?.sorted()
-                            ?.takeLast(5)
-                            ?.joinToString(", ") { "${it}p" }
-                            .orEmpty()
-                        val calidadesTexto = alturas.ifEmpty { "Auto / Audio" }
-                        "Titulo: ${info.title ?: "Sin titulo"}\nFuente: ${info.extractor ?: "Web"}\nDuracion: $duracionFmt\nCalidades detectadas: $calidadesTexto"
-                    } catch (e: Exception) {
-                        "ERROR:${e.message}"
+                    }
+
+                    if (res.isSuccess) {
+                        fichaTexto = res.getOrNull()
+                        break
+                    } else {
+                        ultimoError = res.exceptionOrNull()?.message ?: ultimoError
                     }
                 }
 
-                if (infoTexto.startsWith("ERROR:")) {
-                    estado.setTextColor(Color.parseColor("#E57373"))
-                    estado.text = "No se pudo analizar: ${infoTexto.removePrefix("ERROR:")}"
-                } else {
-                    infoMedia.text = infoTexto
+                if (fichaTexto != null) {
+                    infoMedia.text = fichaTexto
                     infoMedia.visibility = View.VISIBLE
                     estado.setTextColor(Color.parseColor("#81C784"))
                     estado.text = "Analisis completo. Elige formato y pulsa Descargar ahora."
+                } else {
+                    estado.setTextColor(Color.parseColor("#E57373"))
+                    estado.text = "No se pudo analizar: $ultimoError"
                 }
                 setOcupado(false, false)
             }
@@ -347,75 +458,80 @@ class MainActivity : AppCompatActivity() {
                 carpetaDestino.mkdirs()
             }
 
+            data class Estrategia(val cliente: String?, val progresivo: Boolean, val etiqueta: String)
+
+            val estrategias = if (esEnlaceYouTube(url)) {
+                listOf(
+                    Estrategia("tv_embedded,web_safari,android", false, "Cliente TV/WebSafari/Android"),
+                    Estrategia("default", false, "Cliente por defecto"),
+                    Estrategia("web_safari,android", true, "Modo respaldo progresivo"),
+                    Estrategia(null, true, "Modo compatible universal")
+                )
+            } else {
+                listOf(
+                    Estrategia(null, false, "Descarga directa"),
+                    Estrategia(null, true, "Modo respaldo")
+                )
+            }
+
             lifecycleScope.launch {
                 setOcupado(true, true)
                 barraProgreso.progress = 0
                 estado.setTextColor(Color.parseColor("#64B5F6"))
-                estado.text = "Preparando descarga ($seleccion)..."
 
-                val resultado = withContext(Dispatchers.IO) {
-                    try {
-                        val salidaPlantilla = "${carpetaDestino.absolutePath}/%(title)s.%(ext)s"
-                        val request = YoutubeDLRequest(url).apply {
-                            aplicarOpcionesAntiBloqueo(this, url)
-                            addOption("-o", salidaPlantilla)
+                val salidaPlantilla = "${carpetaDestino.absolutePath}/%(title)s.%(ext)s"
+                var descargaOk = false
+                var mensajeFinal = ""
 
-                            when (seleccion) {
-                                "Audio MP3 - 320 kbps" -> {
-                                    addOption("-f", "bestaudio/best")
-                                    addOption("-x")
-                                    addOption("--audio-format", "mp3")
-                                    addOption("--audio-quality", "320K")
-                                }
-                                "Audio FLAC - Sin perdida" -> {
-                                    addOption("-f", "bestaudio/best")
-                                    addOption("-x")
-                                    addOption("--audio-format", "flac")
-                                }
-                                "Audio WAV - Sin compresion" -> {
-                                    addOption("-f", "bestaudio/best")
-                                    addOption("-x")
-                                    addOption("--audio-format", "wav")
-                                }
-                                "Video MP4 - Mejor calidad" -> {
-                                    addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best")
-                                    addOption("--merge-output-format", "mp4")
-                                }
-                                "Video MP4 - Hasta 1080p" -> {
-                                    addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]")
-                                    addOption("--merge-output-format", "mp4")
-                                }
-                                "Video MP4 - Hasta 720p" -> {
-                                    addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]")
-                                    addOption("--merge-output-format", "mp4")
-                                }
-                                "Video MP4 - Hasta 480p" -> {
-                                    addOption("-f", "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]")
-                                    addOption("--merge-output-format", "mp4")
+                for ((indice, estrategia) in estrategias.withIndex()) {
+                    if (indice > 0) {
+                        runOnUiThread {
+                            barraProgreso.progress = 0
+                            estado.text = "Reintentando con ${estrategia.etiqueta}..."
+                        }
+                    } else {
+                        runOnUiThread {
+                            estado.text = "Preparando descarga ($seleccion)..."
+                        }
+                    }
+
+                    val resultadoIntento = withContext(Dispatchers.IO) {
+                        try {
+                            val req = construirRequest(
+                                url = url,
+                                seleccion = seleccion,
+                                salidaPlantilla = salidaPlantilla,
+                                playerClientArg = estrategia.cliente,
+                                usarFallbackProgresivo = estrategia.progresivo
+                            )
+                            YoutubeDL.getInstance().execute(req, "descarga_actual") { progreso, _, linea ->
+                                runOnUiThread {
+                                    val pct = progreso.toInt().coerceIn(0, 100)
+                                    barraProgreso.progress = pct
+                                    estado.text = "Descargando ($pct%): ${linea ?: seleccion}"
                                 }
                             }
+                            Result.success(Unit)
+                        } catch (e: Exception) {
+                            Result.failure<Unit>(e)
                         }
+                    }
 
-                        YoutubeDL.getInstance().execute(request, "descarga_actual") { progreso, _, linea ->
-                            runOnUiThread {
-                                val pct = progreso.toInt().coerceIn(0, 100)
-                                barraProgreso.progress = pct
-                                estado.text = "Descargando ($pct%): ${linea ?: seleccion}"
-                            }
-                        }
-                        true to "Descarga finalizada en: ${carpetaDestino.absolutePath}"
-                    } catch (e: Exception) {
-                        false to "Error en descarga: ${e.message}"
+                    if (resultadoIntento.isSuccess) {
+                        descargaOk = true
+                        mensajeFinal = "Descarga finalizada en: ${carpetaDestino.absolutePath}"
+                        break
+                    } else {
+                        val detalleErr = resultadoIntento.exceptionOrNull()?.message ?: "Error desconocido"
+                        mensajeFinal = "Error en descarga: $detalleErr"
                     }
                 }
 
                 setOcupado(false, false)
-                if (resultado.first) {
-                    estado.setTextColor(Color.parseColor("#81C784"))
-                } else {
-                    estado.setTextColor(Color.parseColor("#E57373"))
-                }
-                estado.text = resultado.second
+                estado.setTextColor(
+                    if (descargaOk) Color.parseColor("#81C784") else Color.parseColor("#E57373")
+                )
+                estado.text = mensajeFinal
             }
         }
 
@@ -424,8 +540,8 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 setOcupado(true, false)
                 estado.setTextColor(Color.parseColor("#64B5F6"))
-                estado.text = "Descargando ultima version Nightly de yt-dlp..."
-                val msg = actualizarYtDlpSilencioso()
+                estado.text = "Forzando actualizacion de yt-dlp..."
+                val msg = actualizarYtDlp(forzado = true)
                 estado.setTextColor(Color.parseColor("#81C784"))
                 estado.text = msg
                 setOcupado(false, false)
