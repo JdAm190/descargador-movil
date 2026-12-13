@@ -1,4 +1,4 @@
-name: Compilar APK Android (Flet)
+name: Compilar APK Android Nativo
 
 on:
   workflow_dispatch:
@@ -10,28 +10,22 @@ jobs:
       - name: Descargar codigo
         uses: actions/checkout@v4
 
-      - name: Instalar dependencias de sistema para Flutter doctor
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev mesa-utils
-
-      - name: Configurar Python y Flet
-        uses: actions/setup-python@v5
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
         with:
-          python-version: "3.12"
+          distribution: "temurin"
+          java-version: "17"
 
-      - name: Instalar Flet
-        run: |
-          python -m pip install --upgrade pip
-          pip install flet
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
 
-      - name: Compilar APK Android
-        run: |
-          flet build apk --yes --project "Descargador Movil" --org org.ejemplo.descargadormovil
+      - name: Compilar APK Debug
+        run: gradle assembleDebug --no-daemon
 
       - name: Subir APK como archivo descargable
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Descargador-Movil-APK
-          path: build/apk/*.apk
+          path: app/build/outputs/apk/debug/*.apk
