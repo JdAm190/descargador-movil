@@ -2,6 +2,7 @@ package com.ejemplo.descargadormovil
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -31,14 +32,43 @@ class MainActivity : AppCompatActivity() {
     private var motorListo = false
 
     private val opcionesFormato = listOf(
+        "Audio MP3 - 320 kbps",
+        "Audio FLAC - Sin perdida",
+        "Audio WAV - Sin compresion",
         "Video MP4 - Mejor calidad",
         "Video MP4 - Hasta 1080p",
         "Video MP4 - Hasta 720p",
-        "Video MP4 - Hasta 480p",
-        "Audio MP3 - 320 kbps",
-        "Audio FLAC - Sin perdida",
-        "Audio WAV - Sin compresion"
+        "Video MP4 - Hasta 480p"
     )
+
+    private fun aplicarOpcionesAntiBloqueo(request: YoutubeDLRequest, url: String) {
+        request.addOption("--no-mtime")
+        request.addOption("--no-playlist")
+        request.addOption("--no-check-certificates")
+        request.addOption("--force-ipv4")
+        request.addOption("--retries", "5")
+        request.addOption("--fragment-retries", "5")
+        val lower = url.lowercase()
+        if (lower.contains("youtube.com") || lower.contains("youtu.be")) {
+            request.addOption("--extractor-args", "youtube:player_client=android_vr,android,web")
+        }
+    }
+
+    private suspend fun actualizarYtDlpSilencioso(): String = withContext(Dispatchers.IO) {
+        try {
+            val status = YoutubeDL.getInstance()
+                .updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._NIGHTLY)
+            "Motor listo (yt-dlp actualizado: ${status?.name ?: "OK"})."
+        } catch (_: Exception) {
+            try {
+                val statusStable = YoutubeDL.getInstance()
+                    .updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._STABLE)
+                "Motor listo (yt-dlp stable: ${statusStable?.name ?: "OK"})."
+            } catch (_: Exception) {
+                "Motor listo (modo local con anti-bloqueo activo)."
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,7 +91,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val subtitulo = TextView(this).apply {
-            text = "Analiza enlaces de video/audio y descarga en MP4, MP3, FLAC o WAV."
+            text = "Analiza enlaces y descarga en MP3 (320k), FLAC, WAV o Video MP4."
             textSize = 14f
             setTextColor(Color.parseColor("#B0B0B0"))
             setPadding(0, 10, 0, 28)
@@ -74,6 +104,13 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#1E1E1E"))
             setPadding(32, 32, 32, 32)
             inputType = InputType.TYPE_TEXT_VARIATION_URI
+        }
+
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { compartido ->
+                val linkExtraido = Regex("https?://\\S+").find(compartido)?.value ?: compartido.trim()
+                inputUrl.setText(linkExtraido)
+            }
         }
 
         val filaBotonesUrl = LinearLayout(this).apply {
@@ -152,7 +189,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnActualizarMotor = Button(this).apply {
-            text = "Actualizar motor yt-dlp"
+            text = "Forzar actualizacion yt-dlp (Nightly)"
             setBackgroundColor(Color.parseColor("#263238"))
             setTextColor(Color.parseColor("#CFD8DC"))
             val params = LinearLayout.LayoutParams(
@@ -174,7 +211,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val estado = TextView(this).apply {
-            text = "Inicializando motor yt-dlp y FFmpeg..."
+            text = "Iniciando motor y buscando actualizacion automatica..."
             textSize = 14f
             setTextColor(Color.parseColor("#FFB74D"))
             setPadding(0, 20, 0, 0)
@@ -189,28 +226,38 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             setOcupado(true, false)
-            val resultadoInit = withContext(Dispatchers.IO) {
+            val inicioOk = withContext(Dispatchers.IO) {
                 try {
                     YoutubeDL.getInstance().init(applicationContext)
                     FFmpeg.getInstance().init(applicationContext)
-                    true to "Motor listo (yt-dlp + FFmpeg activos)."
+                    true to ""
                 } catch (e: Exception) {
                     false to "Error al iniciar motor: ${e.message}"
                 }
             }
-            motorListo = resultadoInit.first
-            estado.setTextColor(
-                if (motorListo) Color.parseColor("#81C784") else Color.parseColor("#E57373")
-            )
-            estado.text = resultadoInit.second
-            setOcupado(!motorListo, false)
+
+            if (inicioOk.first) {
+                motorListo = true
+                estado.setTextColor(Color.parseColor("#64B5F6"))
+                estado.text = "Actualizando yt-dlp automaticamente..."
+                val msgActualizacion = actualizarYtDlpSilencioso()
+                estado.setTextColor(Color.parseColor("#81C784"))
+                estado.text = msgActualizacion
+                setOcupado(false, false)
+            } else {
+                motorListo = false
+                estado.setTextColor(Color.parseColor("#E57373"))
+                estado.text = inicioOk.second
+                setOcupado(true, false)
+            }
         }
 
         btnPegar.setOnClickListener {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val texto = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
             if (!texto.isNullOrEmpty()) {
-                inputUrl.setText(texto)
+                val linkExtraido = Regex("https?://\\S+").find(texto)?.value ?: texto
+                inputUrl.setText(linkExtraido)
                 estado.setTextColor(Color.parseColor("#64B5F6"))
                 estado.text = "Enlace pegado."
             } else {
@@ -241,7 +288,7 @@ class MainActivity : AppCompatActivity() {
                 val infoTexto = withContext(Dispatchers.IO) {
                     try {
                         val req = YoutubeDLRequest(url).apply {
-                            addOption("--no-playlist")
+                            aplicarOpcionesAntiBloqueo(this, url)
                         }
                         val info = YoutubeDL.getInstance().getInfo(req)
                         val duracionSeg = info.duration
@@ -267,12 +314,12 @@ class MainActivity : AppCompatActivity() {
 
                 if (infoTexto.startsWith("ERROR:")) {
                     estado.setTextColor(Color.parseColor("#E57373"))
-                    estado.text = "No se pudo analizar el enlace: ${infoTexto.removePrefix("ERROR:")}"
+                    estado.text = "No se pudo analizar: ${infoTexto.removePrefix("ERROR:")}"
                 } else {
                     infoMedia.text = infoTexto
                     infoMedia.visibility = View.VISIBLE
                     estado.setTextColor(Color.parseColor("#81C784"))
-                    estado.text = "Analisis completo. Elige formato/calidad y pulsa Descargar ahora."
+                    estado.text = "Analisis completo. Elige formato y pulsa Descargar ahora."
                 }
                 setOcupado(false, false)
             }
@@ -310,39 +357,41 @@ class MainActivity : AppCompatActivity() {
                     try {
                         val salidaPlantilla = "${carpetaDestino.absolutePath}/%(title)s.%(ext)s"
                         val request = YoutubeDLRequest(url).apply {
-                            addOption("--no-mtime")
-                            addOption("--no-playlist")
+                            aplicarOpcionesAntiBloqueo(this, url)
                             addOption("-o", salidaPlantilla)
 
                             when (seleccion) {
-                                "Video MP4 - Mejor calidad" -> {
-                                    addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
-                                    addOption("--merge-output-format", "mp4")
-                                }
-                                "Video MP4 - Hasta 1080p" -> {
-                                    addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best")
-                                    addOption("--merge-output-format", "mp4")
-                                }
-                                "Video MP4 - Hasta 720p" -> {
-                                    addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best")
-                                    addOption("--merge-output-format", "mp4")
-                                }
-                                "Video MP4 - Hasta 480p" -> {
-                                    addOption("-f", "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best")
-                                    addOption("--merge-output-format", "mp4")
-                                }
                                 "Audio MP3 - 320 kbps" -> {
+                                    addOption("-f", "bestaudio/best")
                                     addOption("-x")
                                     addOption("--audio-format", "mp3")
                                     addOption("--audio-quality", "320K")
                                 }
                                 "Audio FLAC - Sin perdida" -> {
+                                    addOption("-f", "bestaudio/best")
                                     addOption("-x")
                                     addOption("--audio-format", "flac")
                                 }
                                 "Audio WAV - Sin compresion" -> {
+                                    addOption("-f", "bestaudio/best")
                                     addOption("-x")
                                     addOption("--audio-format", "wav")
+                                }
+                                "Video MP4 - Mejor calidad" -> {
+                                    addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best")
+                                    addOption("--merge-output-format", "mp4")
+                                }
+                                "Video MP4 - Hasta 1080p" -> {
+                                    addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]")
+                                    addOption("--merge-output-format", "mp4")
+                                }
+                                "Video MP4 - Hasta 720p" -> {
+                                    addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]")
+                                    addOption("--merge-output-format", "mp4")
+                                }
+                                "Video MP4 - Hasta 480p" -> {
+                                    addOption("-f", "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]")
+                                    addOption("--merge-output-format", "mp4")
                                 }
                             }
                         }
@@ -375,15 +424,8 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 setOcupado(true, false)
                 estado.setTextColor(Color.parseColor("#64B5F6"))
-                estado.text = "Actualizando binario yt-dlp..."
-                val msg = withContext(Dispatchers.IO) {
-                    try {
-                        YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
-                        "yt-dlp actualizado correctamente."
-                    } catch (e: Exception) {
-                        "No se pudo actualizar yt-dlp: ${e.message}"
-                    }
-                }
+                estado.text = "Descargando ultima version Nightly de yt-dlp..."
+                val msg = actualizarYtDlpSilencioso()
                 estado.setTextColor(Color.parseColor("#81C784"))
                 estado.text = msg
                 setOcupado(false, false)
