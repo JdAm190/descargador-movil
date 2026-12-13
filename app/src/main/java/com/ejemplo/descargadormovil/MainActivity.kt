@@ -250,9 +250,16 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             "N/D"
                         }
-                        val formatos = info.formats?.mapNotNull { it.resolution }?.distinct()?.takeLast(5)?.joinToString(", ")
-                            ?: "Auto"
-                        "Titulo: ${info.title ?: "Sin titulo"}\nFuente: ${info.extractor ?: "Web"}\nDuracion: $duracionFmt\nCalidades detectadas: $formatos"
+                        val alturas = info.formats
+                            ?.map { it.height }
+                            ?.filter { it > 0 }
+                            ?.distinct()
+                            ?.sorted()
+                            ?.takeLast(5)
+                            ?.joinToString(", ") { "${it}p" }
+                            .orEmpty()
+                        val calidadesTexto = alturas.ifEmpty { "Auto / Audio" }
+                        "Titulo: ${info.title ?: "Sin titulo"}\nFuente: ${info.extractor ?: "Web"}\nDuracion: $duracionFmt\nCalidades detectadas: $calidadesTexto"
                     } catch (e: Exception) {
                         "ERROR:${e.message}"
                     }
