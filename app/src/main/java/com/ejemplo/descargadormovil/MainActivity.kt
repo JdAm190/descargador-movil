@@ -32,18 +32,38 @@ class MainActivity : AppCompatActivity() {
     private var motorListo = false
 
     private val opcionesFormato = listOf(
-        "Audio MP3 - 320 kbps",
+        "Audio M4A - Original YouTube (Ideal Moises)",
+        "Audio OPUS - Original YouTube (Alta fidelidad)",
+        "Audio MP3 - 320 kbps (Maxima calidad)",
         "Audio FLAC - Sin perdida",
         "Audio WAV - Sin compresion",
-        "Video MP4 - Mejor calidad",
-        "Video MP4 - Hasta 1080p",
-        "Video MP4 - Hasta 720p",
-        "Video MP4 - Hasta 480p"
+        "Video MP4 - Mejor calidad disponible",
+        "Video MP4 - 2160p (4K Ultra HD)",
+        "Video MP4 - 1440p (2K QHD)",
+        "Video MP4 - 1080p (Full HD)",
+        "Video MP4 - 720p (HD)",
+        "Video MP4 - 480p (SD)",
+        "Video MP4 - 360p (Ahorro datos)"
     )
 
     private fun esEnlaceYouTube(url: String): Boolean {
         val lower = url.lowercase()
         return lower.contains("youtube.com") || lower.contains("youtu.be")
+    }
+
+    private fun filtroVideoPorAltura(alturaMax: Int?, usarFallbackProgresivo: Boolean): String {
+        if (alturaMax == null) {
+            return if (usarFallbackProgresivo) {
+                "best[ext=mp4]/18/best"
+            } else {
+                "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
+            }
+        }
+        return if (usarFallbackProgresivo) {
+            "best[height<=$alturaMax][ext=mp4]/18/best[height<=$alturaMax]"
+        } else {
+            "bestvideo[height<=$alturaMax][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=$alturaMax]+bestaudio/best[height<=$alturaMax]"
+        }
     }
 
     private fun construirRequest(
@@ -66,7 +86,26 @@ class MainActivity : AppCompatActivity() {
             }
 
             when (seleccion) {
-                "Audio MP3 - 320 kbps" -> {
+                "Audio M4A - Original YouTube (Ideal Moises)" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "bestaudio[ext=m4a]/bestaudio/18/best"
+                    } else {
+                        "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best"
+                    }
+                    addOption("-f", formato)
+                    addOption("-x")
+                    addOption("--audio-format", "m4a")
+                    addOption("--audio-quality", "0")
+                }
+                "Audio OPUS - Original YouTube (Alta fidelidad)" -> {
+                    val formato = if (usarFallbackProgresivo) {
+                        "bestaudio/18/best"
+                    } else {
+                        "bestaudio[acodec=opus]/bestaudio[ext=webm]/bestaudio/best"
+                    }
+                    addOption("-f", formato)
+                }
+                "Audio MP3 - 320 kbps (Maxima calidad)" -> {
                     val formato = if (usarFallbackProgresivo) {
                         "bestaudio/18/best"
                     } else {
@@ -75,13 +114,13 @@ class MainActivity : AppCompatActivity() {
                     addOption("-f", formato)
                     addOption("-x")
                     addOption("--audio-format", "mp3")
-                    addOption("--audio-quality", "320K")
+                    addOption("--audio-quality", "0")
                 }
                 "Audio FLAC - Sin perdida" -> {
                     val formato = if (usarFallbackProgresivo) {
                         "bestaudio/18/best"
                     } else {
-                        "bestaudio/best"
+                        "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best"
                     }
                     addOption("-f", formato)
                     addOption("-x")
@@ -91,46 +130,38 @@ class MainActivity : AppCompatActivity() {
                     val formato = if (usarFallbackProgresivo) {
                         "bestaudio/18/best"
                     } else {
-                        "bestaudio/best"
+                        "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best"
                     }
                     addOption("-f", formato)
                     addOption("-x")
                     addOption("--audio-format", "wav")
                 }
-                "Video MP4 - Mejor calidad" -> {
-                    val formato = if (usarFallbackProgresivo) {
-                        "18/best[ext=mp4]/best"
-                    } else {
-                        "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
-                    }
-                    addOption("-f", formato)
+                "Video MP4 - Mejor calidad disponible" -> {
+                    addOption("-f", filtroVideoPorAltura(null, usarFallbackProgresivo))
                     addOption("--merge-output-format", "mp4")
                 }
-                "Video MP4 - Hasta 1080p" -> {
-                    val formato = if (usarFallbackProgresivo) {
-                        "best[height<=1080][ext=mp4]/18/best[height<=1080]"
-                    } else {
-                        "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]"
-                    }
-                    addOption("-f", formato)
+                "Video MP4 - 2160p (4K Ultra HD)" -> {
+                    addOption("-f", filtroVideoPorAltura(2160, usarFallbackProgresivo))
                     addOption("--merge-output-format", "mp4")
                 }
-                "Video MP4 - Hasta 720p" -> {
-                    val formato = if (usarFallbackProgresivo) {
-                        "best[height<=720][ext=mp4]/18/best[height<=720]"
-                    } else {
-                        "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]"
-                    }
-                    addOption("-f", formato)
+                "Video MP4 - 1440p (2K QHD)" -> {
+                    addOption("-f", filtroVideoPorAltura(1440, usarFallbackProgresivo))
                     addOption("--merge-output-format", "mp4")
                 }
-                "Video MP4 - Hasta 480p" -> {
-                    val formato = if (usarFallbackProgresivo) {
-                        "best[height<=480][ext=mp4]/18/best[height<=480]"
-                    } else {
-                        "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]"
-                    }
-                    addOption("-f", formato)
+                "Video MP4 - 1080p (Full HD)" -> {
+                    addOption("-f", filtroVideoPorAltura(1080, usarFallbackProgresivo))
+                    addOption("--merge-output-format", "mp4")
+                }
+                "Video MP4 - 720p (HD)" -> {
+                    addOption("-f", filtroVideoPorAltura(720, usarFallbackProgresivo))
+                    addOption("--merge-output-format", "mp4")
+                }
+                "Video MP4 - 480p (SD)" -> {
+                    addOption("-f", filtroVideoPorAltura(480, usarFallbackProgresivo))
+                    addOption("--merge-output-format", "mp4")
+                }
+                "Video MP4 - 360p (Ahorro datos)" -> {
+                    addOption("-f", filtroVideoPorAltura(360, usarFallbackProgresivo))
                     addOption("--merge-output-format", "mp4")
                 }
             }
@@ -178,7 +209,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val subtitulo = TextView(this).apply {
-            text = "Analiza enlaces y descarga en MP3 (320k), FLAC, WAV o Video MP4."
+            text = "Audio original M4A/OPUS, MP3 320k, FLAC/WAV y Video MP4 hasta 4K."
             textSize = 14f
             setTextColor(Color.parseColor("#B0B0B0"))
             setPadding(0, 10, 0, 28)
@@ -403,7 +434,6 @@ class MainActivity : AppCompatActivity() {
                                 ?.filter { it > 0 }
                                 ?.distinct()
                                 ?.sorted()
-                                ?.takeLast(5)
                                 ?.joinToString(", ") { "${it}p" }
                                 .orEmpty()
                             val calidadesTexto = alturas.ifEmpty { "Auto / Audio" }
